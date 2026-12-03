@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="no"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ukemål</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f4f5f7;color:#222}
+header{background:#1f4e79;color:#fff;padding:12px 16px;font-weight:600}
+main{padding:12px;max-width:600px;margin:auto}
+.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
+h2{margin:0 0 8px;font-size:17px}
+button{padding:10px 14px;border:0;border-radius:8px;background:#1f4e79;color:#fff;font-size:15px}
+button.sec{background:#dde3ea;color:#222}
+input,select{padding:9px;font-size:16px;border:1px solid #bbb;border-radius:8px;width:90px}
+select{width:auto}
+.bar{background:#e3e7ec;border-radius:6px;height:10px;overflow:hidden}
+.bar>div{background:#2e9d57;height:100%}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.small{font-size:13px;color:#666}
+.ok{color:#2e9d57;font-weight:600}
+nav{display:flex;gap:6px;margin-bottom:12px}
+nav button{flex:1}
+</style></head><body>
+<header>Ukemål</header><main>
+<nav><button onclick="view='week';render()">Uke</button><button onclick="view='push';render()">Pushups</button><button onclick="view='sess';render()">Økt</button></nav>
+<div id="app"></div></main>
+<script>
+const CATS={
+ holds:{name:'Static holds',goal:3,ex:[
+  {n:'90-graderen',unit:'s',variants:['Vegg','Fritt hukk'],slots:['Hold 1','Hold 2']},
+  {n:'Planke',unit:'s',variants:['Planke','Sideplanke høyre','Sideplanke venstre'],slots:['Hold 1','Hold 2']},
+  {n:'Grepsstyrke (håndtrener)',unit:'s',variants:['Håndtrener'],slots:['Hold 1','Hold 2']}]},
+ spenst:{name:'Spenst',goal:3,ex:[
+  {n:'Split-stance',unit:'s',variants:['Standard'],slots:['Høyre','Venstre']},
+  {n:'Hoppetau',unit:'hopp',variants:['To bein','Ett bein'],slots:['Sett 1']},
+  {n:'Splitthopp',unit:'reps',variants:['Standard'],slots:['Sett 1','Sett 2','Sett 3']},
+  {n:'Knebøyhopp',unit:'reps',variants:['Standard'],slots:['Sett 1','Sett 2','Sett 3']}]},
+ lop:{name:'Løpestyrke',goal:2,ex:[{n:'Øvelser kommer',unit:'notat',variants:['-'],slots:['Notat'],text:true}]},
+ ski:{name:'Skistyrke',goal:2,ex:[{n:'Øvelser kommer',unit:'notat',variants:['-'],slots:['Notat'],text:true}]}
+};
+const START=25,CAP=30;
+let S=JSON.parse(localStorage.getItem('uke')||'{"push":[],"sess":[]}');
+let view='week',cat='holds';
+const save=()=>localStorage.setItem('uke',JSON.stringify(S));
+const iso=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
+const today=()=>iso(new Date());
+function weekStart(d=new Date()){const x=new Date(d);const k=(x.getDay()+6)%7;x.setDate(x.getDate()-k);return iso(x)}
+function pushByDay(){const m={};S.push.forEach(p=>{(m[p.date]=m[p.date]||[]).push(p.reps)});return m}
+function pushTarget(day){
+ const m=pushByDay();const days=Object.keys(m).sort();
+ if(!days.length)return START;
+ let t=START,d=new Date(days[0]),end=new Date(day),done=false;
+ while(iso(d)<iso(end)){
+  const arr=m[iso(d)]||[];const sum=arr.reduce((a,b)=>a+b,0);
+  if(arr.some(r=>r>=CAP))done=true;
+  if(!done&&sum>=t)t+=1;
+  d.setDate(d.getDate()+1);
+ }
+ return t;
+}
+function pushToday(){const arr=pushByDay()[today()]||[];return{arr,sum:arr.reduce((a,b)=>a+b,0),max:Math.max(0,...arr)}}
+function addPush(){const v=parseInt(document.getElementById('pr').value);if(!v)return;S.push.push({date:today(),ts:Date.now(),reps:v});save();render()}
+function delPush(i){S.push.splice(i,1);save();render()}
+function weekCount(c){const ws=weekStart();return S.sess.filter(s=>s.cat===c&&weekStart(s.date)===ws).length}
+function pushWeek(){const ws=new Date(weekStart());let g=0;const m=pushByDay();
+ for(let i=0;i<7;i++){const d=new Date(ws);d.setDate(d.getDate()+i);const k=iso(d);if(k>today())break;
+  const sum=(m[k]||[]).reduce((a,b)=>a+b,0);if(sum>0&&sum>=pushTarget(k))g++}return g}
+function bar(a,b){return '<div class="bar"><div style="width:'+Math.min(100,100*a/b)+'%"></div></div>'}
+function viewWeek(){
+ let h='<div class="card"><h2>Denne uka (fra '+weekStart()+')</h2>';
+ const pg=pushWeek();
+ h+='<div class="row"><b>Pushups</b> '+pg+'/7 dager grønne</div>'+bar(pg,7);
+ for(const k in CATS){const c=CATS[k],n=weekCount(k);
+  h+='<div class="row"><b>'+c.name+'</b> '+n+'/'+c.goal+(n>=c.goal?' <span class="ok">✔</span>':'')+'</div>'+bar(n,c.goal)}
+ return h+'</div>'}
+function viewPush(){
+ const t=pushTarget(today()),p=pushToday();
+ let h='<div class="card"><h2>Pushups i dag</h2><p>Mål: <b>'+t+'</b> · Tatt: <b>'+p.sum+'</b> · Rest: <b>'+Math.max(0,t-p.sum)+'</b> '+(p.sum>=t?'<span class="ok">✔ grønn</span>':'')+'</p>'+bar(p.sum,t);
+ h+='<p class="small">Største sett i dag: '+p.max+' (progresjon stopper ved '+CAP+' i ett sett)</p>';
+ h+='<div class="row"><input id="pr" type="number" inputmode="numeric" placeholder="reps"><button onclick="addPush()">Legg til sett</button></div>';
+ h+='<div class="small">Sett i dag: '+(p.arr.join(', ')||'ingen')+'</div></div>';
+ const hist=S.push.map((x,i)=>({...x,i})).filter(x=>x.date===today());
+ h+='<div class="card"><h2>Dagens sett</h2>'+(hist.map(x=>'<div class="row">'+x.reps+' reps <button class="sec" onclick="delPush('+x.i+')">Slett</button></div>').join('')||'<span class="small">Ingen</span>')+'</div>';
+ return h}
+function lastBest(c,e,v){let last=null,best=null;
+ S.sess.filter(s=>s.cat===c).forEach(s=>s.entries.forEach(en=>{if(en.ex===e&&en.variant===v&&en.value!==''&&!isNaN(en.value)){last=en.value;if(best===null||+en.value>best)best=+en.value}}));
+ return last===null?'':'<span class="small"> forrige '+last+', best '+best+'</span>'}
+function viewSess(){
+ let h='<div class="card"><h2>Logg økt</h2><div class="row"><select id="cat" onchange="cat=this.value;render()">'+
+  Object.keys(CATS).map(k=>'<option value="'+k+'"'+(k===cat?' selected':'')+'>'+CATS[k].name+'</option>').join('')+'</select></div>';
+ CATS[cat].ex.forEach((e,ei)=>{
+  h+='<div style="margin-top:10px"><b>'+e.n+'</b> <span class="small">('+e.unit+')</span>';
+  e.slots.forEach((s,si)=>{
+   h+='<div class="row"><span style="width:60px">'+s+'</span>';
+   h+='<select id="v'+ei+'_'+si+'">'+e.variants.map((v,vi)=>'<option>'+v+'</option>').join('')+'</select>';
+   h+='<input id="x'+ei+'_'+si+'" '+(e.text?'style="width:150px"':'type="number" inputmode="numeric"')+'></div>'});
+  h+=lastBest(cat,e.n,e.variants[0])+'</div>'});
+ h+='<div class="row"><button onclick="saveSess()">Lagre økt</button></div></div>';
+ const rec=S.sess.slice(-5).reverse().map(s=>'<div class="small">'+s.date+' · '+CATS[s.cat].name+'</div>').join('');
+ return h+'<div class="card"><h2>Siste økter</h2>'+(rec||'<span class="small">Ingen</span>')+'</div>'}
+function saveSess(){
+ const entries=[];
+ CATS[cat].ex.forEach((e,ei)=>e.slots.forEach((s,si)=>{
+  const val=document.getElementById('x'+ei+'_'+si).value;
+  entries.push({ex:e.n,slot:s,variant:document.getElementById('v'+ei+'_'+si).value,value:val})}));
+ if(!entries.some(x=>x.value!==''))return alert('Fyll inn minst én verdi');
+ S.sess.push({id:Date.now(),date:today(),cat,entries});save();view='week';render()}
+function render(){document.getElementById('app').innerHTML=view==='week'?viewWeek():view==='push'?viewPush():viewSess()}
+render();
+</script></body></html>
